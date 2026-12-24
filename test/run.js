@@ -12,6 +12,9 @@ const bad = (...a) => { try { run(...a); } catch (e) { return e.stderr; } assert
   const up = JSON.parse(fs.readFileSync(root + '/update.json', 'utf8'));
   assert(Number.isInteger(up.versionCode) && up.versionCode <= +prop.versionCode);
   assert(up.zipUrl.endsWith(`/${up.version}/App-Optimiser-${up.version}.zip`)); assert.match(prop.updateJson, /\/main\/update\.json$/);
+  // The installer sources customize.sh; hot install is requested, and the message matches the manager.
+  const install = hot => execFileSync('mksh', ['-c', 'API=36; MODPATH=/m; set_perm() { :; }; ui_print() { echo "$1"; }; abort() { exit 9; }; . "$0"; echo "req=$MODULE_HOT_INSTALL_REQUEST"', root + '/module/customize.sh'], { env: { ...env, KSU_HAS_HOT_INSTALL: hot }, encoding: 'utf8' });
+  assert.match(install('true'), /No reboot needed[^]*req=true/); assert.match(install(''), /needs a reboot[^]*req=true/);
   for (const p of ['a;id', '$(id)', '-a', 'a/b']) assert.match(bad('start', 'speed', p), /bad package/);
   assert.match(bad('start', 'evil', 'a.b'), /unknown mode/); assert.match(bad('start', 'speed'), /no apps/);
   assert.match(run('status'), /running 0/);

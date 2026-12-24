@@ -8,7 +8,8 @@ It changes no system files or app data, and nothing runs at boot.
 ## Install
 
 1. Download the latest ZIP from [Releases](https://github.com/insaf0902/Android-App-Optimiser/releases).
-2. In KernelSU Next, open **Modules**, install the ZIP and reboot.
+2. In KernelSU Next, open **Modules**, install the ZIP. Reboot only if the installer says so:
+   root managers with hot install support start the module right away, older ones need a reboot.
 3. Open **App Optimiser** from the Modules list, tick some apps and tap **Optimise**.
 
 Needs Android 9 or newer and a root manager that supports module WebUIs.
