@@ -32,3 +32,7 @@ unless you use **Undo** first.
 
 - Build: `cd module && zip -r9 ../App-Optimiser.zip .`
 - Test: `node test/run.js` (needs `mksh` and Playwright; uses fake Android commands)
+
+## Licence
+
+[MIT](LICENSE)
