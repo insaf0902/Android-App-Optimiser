@@ -2,7 +2,7 @@
 
 ## v1.2.0
 - Not optimised filter, to find the apps that still need it
-- Installs and updates without a reboot, if your root manager supports hot install
+- Works right after installing or updating, without a reboot
 - New purple liquid glass look with blur, in light and dark
 
 ## v1.1.0
