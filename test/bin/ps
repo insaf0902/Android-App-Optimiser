@@ -1,0 +1,3 @@
+#!/bin/sh
+printf 'NAME\ninit\ncom.f.maps\ncom.f.camera\ncom.f.broken:ime\n'
+[ -f "$FAKE/stopped" ] || printf 'com.f.music:player\ncom.f.music\n'

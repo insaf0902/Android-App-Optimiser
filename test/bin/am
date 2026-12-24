@@ -1,0 +1,2 @@
+#!/bin/sh
+[ "$1" = force-stop ] && echo "$2" >> "$FAKE/stopped"

@@ -1,3 +1,4 @@
 #!/bin/sh
+if [ "$1" = activity ]; then echo '  topResumedActivity=ActivityRecord{12ab u0 com.f.maps/.ui.Main t95}'; exit; fi
 f=$(cat "$FAKE/music" 2>/dev/null || echo verify)
 printf 'Dexopt state:\n  [com.f.maps]\n    path: /data/app/x/base.apk\n      arm64: [status=speed-profile] [reason=bg-dexopt] [primary-abi]\n        [location is /data/x.odex]\n      arm: [status=verify] [reason=install]\n  [com.f.music]\n    path: /y\n      arm64: [status=%s] [reason=install]\n  [com.f.camera]\n      arm64: [status=run-from-apk] [reason=unknown]\n' "$f"

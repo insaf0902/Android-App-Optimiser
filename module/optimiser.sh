@@ -1,9 +1,11 @@
 #!/system/bin/sh
 # Backend for the App Optimiser WebUI. It only drives Android's own
-# "cmd package compile"; it never touches app data or system files.
+# "cmd package compile" and "am force-stop"; it never touches app data or system files.
 #
 #   optimiser.sh list                 one "u|s <package> <filter>" line per app
-#   optimiser.sh start MODE PKG...    MODE: speed-profile | speed | reset
+#   optimiser.sh active               "run <package>" for each of the user's apps with a live
+#                                     process, "keep <package>" for apps that are never stopped
+#   optimiser.sh start MODE PKG...    MODE: speed-profile | speed | reset | kill
 #   optimiser.sh status               progress of the current or last run
 #   optimiser.sh stop                 stop after the app being worked on
 
@@ -49,10 +51,34 @@ list() {
     }'
 }
 
+user_apps() { pm list packages -3 | sed -n 's/^package://p' | tr -d '\r'; }
+
+# Apps that must survive "kill": root managers, the app on screen (normally the
+# manager showing this WebUI, even if renamed) and the current keyboard.
+keep() {
+  echo com.rifsxd.ksunext
+  echo me.weishu.kernelsu
+  dumpsys activity activities 2>/dev/null | grep -E 'topResumedActivity|mResumedActivity' |
+    sed -n 's/.* \([A-Za-z0-9._]*\)\/.*/\1/p'
+  settings get secure default_input_method 2>/dev/null | sed -n 's/\/.*//p'
+}
+
+active() {
+  {
+    user_apps | sed 's/^/U /'
+    ps -A -o NAME | sed 's/:.*//; s/^ */R /'
+    keep | sed 's/^/K /'
+  } | awk '
+    $1 == "U" { user[$2] = 1; next }
+    $1 == "R" && ($2 in user) { run[$2] = 1 }
+    $1 == "K" && ($2 in user) { kept[$2] = 1 }
+    END { for (p in run) print "run", p; for (p in kept) print "keep", p }'
+}
+
 start() {
   mode=$1
   case $mode in
-    speed-profile | speed | reset) ;;
+    speed-profile | speed | reset | kill) ;;
     *) die "unknown mode" ;;
   esac
   shift
@@ -82,10 +108,20 @@ worker() {
   shift
   trap 'rm -rf "$LOCK" "$STATE/current" "$STATE/stop"' EXIT
   trap 'exit 1' HUP INT TERM
+  if [ "$mode" = kill ]; then
+    users=$(user_apps)
+    kept=$(keep)
+  fi
   for p in "$@"; do
     [ -f "$STATE/stop" ] && break
     echo "$p" > "$STATE/current"
-    if [ "$mode" = reset ]; then
+    if [ "$mode" = kill ]; then
+      if ! echo "$users" | grep -Fqx "$p" || echo "$kept" | grep -Fqx "$p"; then
+        out="protected, so it was left running"
+      elif out=$(am force-stop "$p" 2>&1) && [ -z "$out" ]; then
+        out=Success
+      fi
+    elif [ "$mode" = reset ]; then
       out=$(cmd package compile --reset "$p" 2>&1)
     else
       out=$(cmd package compile -m "$mode" "$p" 2>&1)
@@ -109,9 +145,10 @@ status() {
 
 case $1 in
   list) list ;;
+  active) active ;;
   start) shift; start "$@" ;;
   worker) shift; worker "$@" ;;
   status) status ;;
   stop) if running; then : > "$STATE/stop"; fi ;;
-  *) die "usage: optimiser.sh list|start|status|stop" ;;
+  *) die "usage: optimiser.sh list|active|start|status|stop" ;;
 esac

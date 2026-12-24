@@ -1,0 +1,2 @@
+#!/bin/sh
+echo com.f.broken/.KeyboardService

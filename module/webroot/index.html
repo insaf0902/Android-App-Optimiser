@@ -38,8 +38,11 @@ progress { width:100%; height:8px; accent-color:var(--accent); margin:10px 0; di
 #apps li { border-bottom:1px solid var(--line); }
 #apps label { display:flex; align-items:center; gap:12px; min-height:60px; padding:8px 0; }
 #apps input { width:22px; height:22px; flex:none; accent-color:var(--accent); }
+.icon { width:40px; height:40px; flex:none; border-radius:10px; overflow:hidden; background:var(--soft);
+  display:grid; place-items:center; font-weight:600; } .icon img { width:100%; height:100%; display:block; }
 .name { flex:1; min-width:0; } .name b { font-weight:500; display:block; overflow-wrap:anywhere; }
 .name small { color:var(--dim); overflow-wrap:anywhere; }
+.name .live { display:block; color:var(--accent); }
 .tag { font-size:13px; color:var(--dim); flex:none; } .tag.on { color:var(--accent); font-weight:600; }
 #empty { color:var(--dim); padding:24px 0; }
 footer { position:fixed; left:0; right:0; bottom:0; background:var(--card); border-top:1px solid var(--line);
@@ -60,13 +63,14 @@ footer button { width:100%; }
   <input id="search" type="search" placeholder="Search apps" aria-label="Search apps">
   <div class="row">
     <label>Show
-      <select id="type"><option value="u">My apps</option><option value="s">System apps</option></select>
+      <select id="type"><option value="u">My apps</option><option value="r">Running apps</option><option value="s">System apps</option></select>
     </label>
     <label>Action
       <select id="mode">
         <option value="speed-profile">Optimise</option>
         <option value="speed">Optimise fully</option>
         <option value="reset">Undo</option>
+        <option value="kill">Force stop</option>
       </select>
     </label>
   </div>
@@ -82,11 +86,14 @@ const $ = id => document.getElementById(id);
 const HINTS = {
   'speed-profile': 'Optimises the parts of each app you actually use. Best for almost everything.',
   'speed': 'Optimises the whole app. Uses more storage and takes longer. Best for a few apps.',
-  'reset': 'Puts the app back to how Android had it after install.'
+  'reset': 'Puts the app back to how Android had it after install.',
+  'kill': 'Closes running apps completely. Their alarms and notifications stop until you open them again.'
 };
-const VERB = { 'speed-profile': 'Optimise', 'speed': 'Optimise fully', 'reset': 'Undo' };
+const VERB = { 'speed-profile': 'Optimise', 'speed': 'Optimise fully', 'reset': 'Undo', 'kill': 'Force stop' };
 const TAGS = { 'speed-profile': 'Optimised', 'speed': 'Fully optimised', 'everything': 'Fully optimised' };
+let live = new Set(), kept = new Set();
 let apps = [], selected = new Set(), running = false, timer = 0, calls = 0;
+const rows = new Map();
 let script = '/data/adb/modules/app_optimiser/optimiser.sh';
 
 function sh(args) {
@@ -109,38 +116,66 @@ function labels(names) {
 
 async function load() {
   const out = await sh('list');
-  const rows = out.split('\n').map(l => l.trim().split(' ')).filter(r => r.length === 3);
-  const names = labels(rows.map(r => r[1]));
-  apps = rows.map(([type, pkg, filter]) => ({ type, pkg, filter, label: names.get(pkg) || pkg }))
+  const lines = out.split('\n').map(l => l.trim().split(' ')).filter(r => r.length === 3);
+  const names = labels(lines.map(r => r[1]));
+  apps = lines.map(([type, pkg, filter]) => ({ type, pkg, filter, label: names.get(pkg) || pkg }))
     .sort((a, b) => a.label.localeCompare(b.label));
-  const known = new Set(apps.map(a => a.pkg));
-  selected = new Set([...selected].filter(p => known.has(p)));
+  await refresh();
+}
+
+async function refresh() {
+  const lines = (await sh('active')).split('\n').map(l => l.trim().split(' '));
+  live = new Set(lines.filter(l => l[0] === 'run').map(l => l[1]));
+  kept = new Set(lines.filter(l => l[0] === 'keep').map(l => l[1]));
+  const ok = new Set(apps.filter(allowed).map(a => a.pkg));
+  selected = new Set([...selected].filter(p => ok.has(p)));
   draw();
 }
 
+// Only running apps of the user's own can be force stopped; the backend checks this again.
+const killing = () => $('mode').value === 'kill';
+const allowed = a => !killing() || (a.type === 'u' && live.has(a.pkg) && !kept.has(a.pkg));
+
 function shown() {
   const q = $('search').value.trim().toLowerCase();
-  return apps.filter(a => a.type === $('type').value &&
+  const type = $('type').value;
+  return apps.filter(a => allowed(a) && (type === 'r' ? a.type === 'u' && live.has(a.pkg) : a.type === type) &&
     (!q || a.label.toLowerCase().includes(q) || a.pkg.toLowerCase().includes(q)));
+}
+
+// Rows are built once per app and reused, so icons do not reload while searching.
+function row(a) {
+  const li = document.createElement('li'), label = document.createElement('label');
+  const box = document.createElement('input'), icon = document.createElement('span'), img = new Image();
+  const name = document.createElement('span'), b = document.createElement('b');
+  const small = document.createElement('small'), on = document.createElement('small'), tag = document.createElement('span');
+  box.type = 'checkbox';
+  box.onchange = () => { box.checked ? selected.add(a.pkg) : selected.delete(a.pkg); buttons(); };
+  icon.className = 'icon'; icon.setAttribute('aria-hidden', 'true');
+  img.alt = ''; img.loading = 'lazy';
+  img.onerror = () => { icon.textContent = [...a.label][0].toUpperCase(); };   // manager without icon support
+  img.src = 'ksu://icon/' + a.pkg;
+  icon.append(img);
+  name.className = 'name'; b.textContent = a.label; small.textContent = a.pkg;
+  name.append(b); if (a.label !== a.pkg) name.append(small);
+  on.className = 'live'; on.textContent = 'Running'; name.append(on);
+  label.append(box, icon, name, tag); li.append(label);
+  return { li, box, tag, on };
 }
 
 function draw() {
   const list = shown();
   $('apps').replaceChildren(...list.map(a => {
-    const li = document.createElement('li'), label = document.createElement('label');
-    const box = document.createElement('input'), name = document.createElement('span');
-    const b = document.createElement('b'), small = document.createElement('small'), tag = document.createElement('span');
-    box.type = 'checkbox'; box.checked = selected.has(a.pkg); box.disabled = running;
-    box.onchange = () => { box.checked ? selected.add(a.pkg) : selected.delete(a.pkg); buttons(); };
-    name.className = 'name'; b.textContent = a.label; small.textContent = a.pkg;
-    name.append(b); if (a.label !== a.pkg) name.append(small);
+    if (!rows.has(a.pkg)) rows.set(a.pkg, row(a));
+    const { li, box, tag, on } = rows.get(a.pkg);
+    box.checked = selected.has(a.pkg); box.disabled = running;
+    on.hidden = !live.has(a.pkg);
     tag.className = 'tag' + (TAGS[a.filter] ? ' on' : '');
     tag.textContent = TAGS[a.filter] || (a.filter === 'unknown' ? '' : 'Not optimised');
-    label.append(box, name, tag); li.append(label);
     return li;
   }));
   $('empty').hidden = list.length > 0;
-  $('empty').textContent = apps.length ? 'No apps match.' : 'No apps found.';
+  $('empty').textContent = apps.length ? (killing() ? 'No running apps to stop.' : 'No apps match.') : 'No apps found.';
   buttons();
 }
 
@@ -150,6 +185,7 @@ function buttons() {
   $('all').textContent = every ? 'Clear all shown' : 'Select all shown';
   $('all').disabled = running || !list.length;
   $('mode').disabled = running;
+  $('type').disabled = killing();
   if (running) return;
   $('go').disabled = !n;
   $('go').textContent = n ? `${VERB[$('mode').value]} ${n} app${n > 1 ? 's' : ''}` : 'Select apps';
@@ -182,13 +218,13 @@ async function poll() {
   if (total) {
     $('progress').hidden = false; $('bar').hidden = !running;
     $('bar').max = total; $('bar').value = done;
-    const good = done - bad.length, word = s.mode === 'reset' ? 'undone' : 'done';
+    const good = done - bad.length, word = { reset: 'undone', kill: 'force stopped' }[s.mode] || 'done';
     $('headline').textContent = running ? `Working: ${done} of ${total}`
       : done < total ? `Stopped: ${good} of ${total} ${word}` : `Finished: ${good} of ${total} ${word}`;
     $('detail').textContent = running
       ? (s.stopping ? 'Stopping after ' : '') + (s.current ? nameOf(s.current) : 'Starting…') +
         (s.stopping ? '' : '. You can close this screen.')
-      : bad.length ? 'These apps were skipped by Android:' : '';
+      : bad.length ? 'These apps were skipped:' : '';
     $('fails').replaceChildren(...bad.map(r => {
       const li = document.createElement('li');
       li.textContent = `${nameOf(r.pkg)}: ${r.msg || 'no reason given'}`;
@@ -222,8 +258,13 @@ $('all').onclick = () => {
   list.forEach(a => every ? selected.delete(a.pkg) : selected.add(a.pkg));
   draw();
 };
-$('search').oninput = $('type').onchange = draw;
-$('mode').onchange = buttons;
+const reload = () => refresh().catch(e => fail(e.message));
+$('search').oninput = draw;
+$('type').onchange = () => { draw(); if ($('type').value === 'r') reload(); };
+$('mode').onchange = () => {
+  if (killing()) { $('type').value = 'r'; draw(); reload(); } else draw();
+};
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !running && apps.length) reload(); });
 
 (async () => {
   if (typeof ksu === 'undefined') { $('empty').textContent = 'Open this from your root manager.'; return; }
