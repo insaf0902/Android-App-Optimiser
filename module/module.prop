@@ -1,0 +1,6 @@
+id=app_optimiser
+name=App Optimiser
+version=v1.0.0
+versionCode=100
+author=insaf0902
+description=Pick apps and optimise them with one tap, using Android's own app compiler. Open the module's WebUI to start. Changes no system files.

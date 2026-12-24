@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>App Optimiser</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --bg:#f4f6f5; --card:#fff; --text:#17201c; --dim:#5a6761; --line:#dce3df;
+  --accent:#0b6b4f; --on-accent:#fff; --soft:#d9eee5; --bad:#b3261e;
+}
+@media (prefers-color-scheme: dark) { :root {
+  --bg:#0f1412; --card:#19201d; --text:#e4ebe7; --dim:#9aa8a1; --line:#2b3530;
+  --accent:#74d6b1; --on-accent:#00382a; --soft:#1d3b31; --bad:#ffb4ab;
+} }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text); font:16px/1.4 system-ui,sans-serif;
+  padding:calc(var(--window-inset-top,env(safe-area-inset-top,0px)) + 16px) 16px 0; }
+h1 { font-size:24px; margin:0 0 12px; }
+button,input,select { font:inherit; color:inherit; }
+button { min-height:48px; border:0; border-radius:12px; padding:0 16px; background:var(--soft); }
+button.main { background:var(--accent); color:var(--on-accent); font-weight:600; }
+button:disabled { opacity:.45; }
+:focus-visible { outline:3px solid var(--accent); outline-offset:2px; }
+input[type=search],select { width:100%; min-height:48px; border:1px solid var(--line);
+  border-radius:12px; background:var(--card); padding:0 12px; }
+.tools { display:grid; gap:8px; margin-bottom:12px; }
+.row { display:flex; gap:8px; } .row > * { flex:1; min-width:0; }
+.tools label { font-size:14px; color:var(--dim); display:grid; gap:4px; }
+#hint { font-size:14px; color:var(--dim); margin:0; }
+#progress { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; margin-bottom:12px; }
+#progress p { margin:0; overflow-wrap:anywhere; }
+progress { width:100%; height:8px; accent-color:var(--accent); margin:10px 0; display:block; }
+#detail { font-size:14px; color:var(--dim); }
+#fails { margin:8px 0 0; padding-left:18px; font-size:14px; color:var(--bad); overflow-wrap:anywhere; }
+#apps { list-style:none; margin:0; padding:0 0 calc(var(--window-inset-bottom,env(safe-area-inset-bottom,0px)) + 96px); }
+#apps li { border-bottom:1px solid var(--line); }
+#apps label { display:flex; align-items:center; gap:12px; min-height:60px; padding:8px 0; }
+#apps input { width:22px; height:22px; flex:none; accent-color:var(--accent); }
+.name { flex:1; min-width:0; } .name b { font-weight:500; display:block; overflow-wrap:anywhere; }
+.name small { color:var(--dim); overflow-wrap:anywhere; }
+.tag { font-size:13px; color:var(--dim); flex:none; } .tag.on { color:var(--accent); font-weight:600; }
+#empty { color:var(--dim); padding:24px 0; }
+footer { position:fixed; left:0; right:0; bottom:0; background:var(--card); border-top:1px solid var(--line);
+  padding:12px 16px calc(var(--window-inset-bottom,env(safe-area-inset-bottom,0px)) + 12px); }
+footer button { width:100%; }
+[hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<h1>App Optimiser</h1>
+<section id="progress" hidden>
+  <p id="headline" role="status"></p>
+  <progress id="bar" max="1" value="0"></progress>
+  <p id="detail"></p>
+  <ul id="fails"></ul>
+</section>
+<section class="tools">
+  <input id="search" type="search" placeholder="Search apps" aria-label="Search apps">
+  <div class="row">
+    <label>Show
+      <select id="type"><option value="u">My apps</option><option value="s">System apps</option></select>
+    </label>
+    <label>Action
+      <select id="mode">
+        <option value="speed-profile">Optimise</option>
+        <option value="speed">Optimise fully</option>
+        <option value="reset">Undo</option>
+      </select>
+    </label>
+  </div>
+  <p id="hint"></p>
+  <button id="all" type="button">Select all shown</button>
+</section>
+<p id="empty">Loading apps…</p>
+<ul id="apps"></ul>
+<footer><button id="go" class="main" type="button" disabled>Select apps</button></footer>
+
+<script>
+const $ = id => document.getElementById(id);
+const HINTS = {
+  'speed-profile': 'Optimises the parts of each app you actually use. Best for almost everything.',
+  'speed': 'Optimises the whole app. Uses more storage and takes longer. Best for a few apps.',
+  'reset': 'Puts the app back to how Android had it after install.'
+};
+const VERB = { 'speed-profile': 'Optimise', 'speed': 'Optimise fully', 'reset': 'Undo' };
+const TAGS = { 'speed-profile': 'Optimised', 'speed': 'Fully optimised', 'everything': 'Fully optimised' };
+let apps = [], selected = new Set(), running = false, timer = 0, calls = 0;
+let script = '/data/adb/modules/app_optimiser/optimiser.sh';
+
+function sh(args) {
+  return new Promise((resolve, reject) => {
+    const cb = 'cb_' + Date.now() + '_' + calls++;
+    window[cb] = (code, out, err) => {
+      delete window[cb];
+      code === 0 ? resolve(out) : reject(new Error((err || out || 'Command failed').trim()));
+    };
+    // Every argument is a fixed word or a package name the backend checks again.
+    ksu.exec(`sh '${script}' ${args}`, '{}', cb);
+  });
+}
+
+function labels(names) {
+  try {
+    return new Map(JSON.parse(ksu.getPackagesInfo(JSON.stringify(names))).map(i => [i.packageName, i.appLabel]));
+  } catch (e) { return new Map(); }   // Older managers: fall back to package names.
+}
+
+async function load() {
+  const out = await sh('list');
+  const rows = out.split('\n').map(l => l.trim().split(' ')).filter(r => r.length === 3);
+  const names = labels(rows.map(r => r[1]));
+  apps = rows.map(([type, pkg, filter]) => ({ type, pkg, filter, label: names.get(pkg) || pkg }))
+    .sort((a, b) => a.label.localeCompare(b.label));
+  const known = new Set(apps.map(a => a.pkg));
+  selected = new Set([...selected].filter(p => known.has(p)));
+  draw();
+}
+
+function shown() {
+  const q = $('search').value.trim().toLowerCase();
+  return apps.filter(a => a.type === $('type').value &&
+    (!q || a.label.toLowerCase().includes(q) || a.pkg.toLowerCase().includes(q)));
+}
+
+function draw() {
+  const list = shown();
+  $('apps').replaceChildren(...list.map(a => {
+    const li = document.createElement('li'), label = document.createElement('label');
+    const box = document.createElement('input'), name = document.createElement('span');
+    const b = document.createElement('b'), small = document.createElement('small'), tag = document.createElement('span');
+    box.type = 'checkbox'; box.checked = selected.has(a.pkg); box.disabled = running;
+    box.onchange = () => { box.checked ? selected.add(a.pkg) : selected.delete(a.pkg); buttons(); };
+    name.className = 'name'; b.textContent = a.label; small.textContent = a.pkg;
+    name.append(b); if (a.label !== a.pkg) name.append(small);
+    tag.className = 'tag' + (TAGS[a.filter] ? ' on' : '');
+    tag.textContent = TAGS[a.filter] || (a.filter === 'unknown' ? '' : 'Not optimised');
+    label.append(box, name, tag); li.append(label);
+    return li;
+  }));
+  $('empty').hidden = list.length > 0;
+  $('empty').textContent = apps.length ? 'No apps match.' : 'No apps found.';
+  buttons();
+}
+
+function buttons() {
+  const n = selected.size, list = shown(), every = list.length > 0 && list.every(a => selected.has(a.pkg));
+  $('hint').textContent = HINTS[$('mode').value];
+  $('all').textContent = every ? 'Clear all shown' : 'Select all shown';
+  $('all').disabled = running || !list.length;
+  $('mode').disabled = running;
+  if (running) return;
+  $('go').disabled = !n;
+  $('go').textContent = n ? `${VERB[$('mode').value]} ${n} app${n > 1 ? 's' : ''}` : 'Select apps';
+}
+
+function fail(message) {
+  $('progress').hidden = false; $('bar').hidden = true;
+  $('headline').textContent = 'Something went wrong';
+  $('detail').textContent = message; $('fails').replaceChildren();
+}
+
+const nameOf = pkg => (apps.find(a => a.pkg === pkg) || { label: pkg }).label;
+
+async function poll() {
+  clearTimeout(timer);
+  let out;
+  try { out = await sh('status'); } catch (e) { fail(e.message); return; }
+  const s = { results: [] };
+  for (const line of out.split('\n')) {
+    const i = line.indexOf(' ');
+    if (i < 0) continue;
+    const key = line.slice(0, i), value = line.slice(i + 1);
+    if (key === 'result') {
+      const [pkg, state, ...msg] = value.split(' ');
+      s.results.push({ pkg, ok: state === 'ok', msg: msg.join(' ') });
+    } else s[key] = value;
+  }
+  const was = running, total = +s.total || 0, done = s.results.length, bad = s.results.filter(r => !r.ok);
+  running = s.running === '1';
+  if (total) {
+    $('progress').hidden = false; $('bar').hidden = !running;
+    $('bar').max = total; $('bar').value = done;
+    const good = done - bad.length, word = s.mode === 'reset' ? 'undone' : 'done';
+    $('headline').textContent = running ? `Working: ${done} of ${total}`
+      : done < total ? `Stopped: ${good} of ${total} ${word}` : `Finished: ${good} of ${total} ${word}`;
+    $('detail').textContent = running
+      ? (s.stopping ? 'Stopping after ' : '') + (s.current ? nameOf(s.current) : 'Starting…') +
+        (s.stopping ? '' : '. You can close this screen.')
+      : bad.length ? 'These apps were skipped by Android:' : '';
+    $('fails').replaceChildren(...bad.map(r => {
+      const li = document.createElement('li');
+      li.textContent = `${nameOf(r.pkg)}: ${r.msg || 'no reason given'}`;
+      return li;
+    }));
+  }
+  if (running) {
+    $('go').disabled = !!s.stopping;
+    $('go').textContent = s.stopping ? 'Stopping…' : 'Stop';
+    if (!was) draw();
+    timer = setTimeout(poll, 1000);
+  } else if (was) {
+    selected.clear();
+    await load().catch(e => fail(e.message));
+  }
+}
+
+$('go').onclick = async () => {
+  $('go').disabled = true;
+  try {
+    if (running) await sh('stop');
+    else {
+      const list = [...selected].filter(p => /^[A-Za-z0-9._]+$/.test(p));
+      await sh(`start ${$('mode').value} ${list.join(' ')}`);
+    }
+    await poll();
+  } catch (e) { fail(e.message); buttons(); }
+};
+$('all').onclick = () => {
+  const list = shown(), every = list.every(a => selected.has(a.pkg));
+  list.forEach(a => every ? selected.delete(a.pkg) : selected.add(a.pkg));
+  draw();
+};
+$('search').oninput = $('type').onchange = draw;
+$('mode').onchange = buttons;
+
+(async () => {
+  if (typeof ksu === 'undefined') { $('empty').textContent = 'Open this from your root manager.'; return; }
+  try { script = JSON.parse(ksu.moduleInfo()).moduleDir + '/optimiser.sh'; } catch (e) { /* keep default */ }
+  try { await load(); await poll(); } catch (e) { $('empty').hidden = true; fail(e.message); }
+})();
+</script>
+</body>
+</html>

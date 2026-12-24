@@ -1,0 +1,2 @@
+#!/bin/sh
+case $4$3 in *-3*) printf 'package:com.f.maps\npackage:com.f.music\npackage:com.f.broken\n';; *-s*) printf 'package:android\npackage:com.f.camera\n';; esac

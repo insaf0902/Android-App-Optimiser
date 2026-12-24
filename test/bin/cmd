@@ -1,0 +1,3 @@
+#!/bin/sh
+echo "$*" >> "$FAKE/calls"; sleep 1
+case $* in *broken*) echo "Failure: package <b>not</b> compilable";; *--reset*) echo verify > "$FAKE/music"; echo Success;; *music*) echo "$4" > "$FAKE/music"; echo Success;; *) echo Success;; esac
