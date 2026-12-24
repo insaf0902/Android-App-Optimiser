@@ -1,7 +1,7 @@
 id=app_optimiser
 name=App Optimiser
-version=v1.1.0
-versionCode=110
+version=v1.2.0
+versionCode=120
 author=insaf0902
 description=Pick apps and optimise them with one tap, using Android's own app compiler. Open the module's WebUI to start. Changes no system files.
 updateJson=https://raw.githubusercontent.com/insaf0902/Android-App-Optimiser/main/update.json

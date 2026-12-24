@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.2.0
+- Not optimised filter, to find the apps that still need it
+- New liquid glass look with blur, in light and dark
+
 ## v1.1.0
 - App icons in the list
 - Running apps view, and a Force stop action for your own apps

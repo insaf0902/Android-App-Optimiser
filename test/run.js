@@ -46,6 +46,8 @@ const bad = (...a) => { try { run(...a); } catch (e) { return e.stderr; } assert
   await page.fill('#search', 'mus'); assert.equal(await page.locator('#apps li').count(), 1); await page.fill('#search', '');
   await page.waitForFunction(() => document.querySelectorAll('.icon')[1].textContent === 'M');
   console.log('icon requests:', asked, 'loaded:', await page.evaluate(() => [...document.images].map(i => i.naturalWidth)));
+  await page.selectOption('#type', 'n'); assert.equal(await page.locator('#apps li').count(), 1);   // not Maps (optimised) or Broken (no state)
+  assert.match(await page.locator('#apps li').innerText(), /Music/); await page.selectOption('#type', 'u');
   await page.click('#all'); assert.match(await t('go'), /Optimise 3 apps/);
   await page.click('#go'); await wait('headline', '1 of 3'); await page.screenshot({ path: tmp + '/run.png' });
   await page.reload(); await wait('headline', 'Working');        // closing the screen must not stop it
@@ -53,6 +55,7 @@ const bad = (...a) => { try { run(...a); } catch (e) { return e.stderr; } assert
   await page.waitForFunction(() => /Music.*\n?.*Optimised/s.test(document.getElementById('apps').innerText) && !/Not optimised/.test([...document.querySelectorAll('li')].find(l => l.innerText.includes('Music') ).innerText));
   await page.screenshot({ path: tmp + '/done.png' });
   await page.selectOption('#mode', 'reset'); await page.click('li:has-text("Music") label'); await page.click('#go'); await wait('headline', '1 of 1 undone');
+  await page.waitForFunction(() => document.querySelectorAll('.tag.on').length === 1);
   // Force stop: only the user's own running apps, never the keyboard or the app on screen.
   await page.selectOption('#mode', 'kill'); await page.waitForFunction(() => document.querySelectorAll('#apps li').length === 1);
   assert.match(await page.locator('#apps li').innerText(), /Music[^]*Running/); assert.equal(await page.isDisabled('#type'), true);

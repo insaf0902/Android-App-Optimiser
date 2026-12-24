@@ -14,6 +14,11 @@ It changes no system files or app data, and nothing runs at boot.
 Needs Android 9 or newer and a root manager that supports module WebUIs.
 Tested on a Redmi 23090RA98C with Android 16 (HyperOS 3) and KernelSU Next.
 
+## Finding apps
+
+Search by name, or use **Show** to list your apps, only the ones that are not optimised,
+only the ones running now, or system apps.
+
 ## Actions
 
 | Action | What it does |

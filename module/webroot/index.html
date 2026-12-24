@@ -7,63 +7,91 @@
 <style>
 :root {
   color-scheme: light dark;
-  --bg:#f4f6f5; --card:#fff; --text:#17201c; --dim:#5a6761; --line:#dce3df;
-  --accent:#0b6b4f; --on-accent:#fff; --soft:#d9eee5; --bad:#b3261e;
+  --bg:#e3ebf4; --blob1:#8fd8ff; --blob2:#c9b0ff; --blob3:#8ff0cf;
+  --text:#101a24; --dim:#3f4e5c; --line:rgba(16,26,36,.13);
+  --glass:rgba(255,255,255,.5); --solid:#f2f6fa; --field:rgba(255,255,255,.55);
+  --rim:rgba(255,255,255,.95); --edge:rgba(255,255,255,.6); --shadow:rgba(30,50,80,.2);
+  --accent:#00594a; --go:linear-gradient(180deg,#0b8069,#006352); --on-go:#fff; --bad:#9c1c14;
+  --top:var(--window-inset-top,env(safe-area-inset-top,0px));
+  --bottom:var(--window-inset-bottom,env(safe-area-inset-bottom,0px));
 }
 @media (prefers-color-scheme: dark) { :root {
-  --bg:#0f1412; --card:#19201d; --text:#e4ebe7; --dim:#9aa8a1; --line:#2b3530;
-  --accent:#74d6b1; --on-accent:#00382a; --soft:#1d3b31; --bad:#ffb4ab;
+  --bg:#070b12; --blob1:#0d4f78; --blob2:#46298a; --blob3:#0a5b4a;
+  --text:#f0f5fa; --dim:#b9c6d2; --line:rgba(255,255,255,.12);
+  --glass:rgba(22,32,46,.5); --solid:#182230; --field:rgba(255,255,255,.09);
+  --rim:rgba(255,255,255,.42); --edge:rgba(255,255,255,.16); --shadow:rgba(0,0,0,.45);
+  --accent:#8ff0d2; --go:linear-gradient(180deg,#a4f5dc,#62d3b1); --on-go:#00291f; --bad:#ffbdb5;
 } }
 * { box-sizing:border-box; }
 body { margin:0; background:var(--bg); color:var(--text); font:16px/1.4 system-ui,sans-serif;
-  padding:calc(var(--window-inset-top,env(safe-area-inset-top,0px)) + 16px) 16px 0; }
-h1 { font-size:24px; margin:0 0 12px; }
+  padding:calc(var(--top) + 16px) 14px 0; }
+/* Colour behind the glass. A fixed layer, so it is not repainted while scrolling. */
+body::before { content:""; position:fixed; inset:0; z-index:-1; pointer-events:none; will-change:transform; background:
+  radial-gradient(75% 42% at 8% 6%, var(--blob1), transparent),
+  radial-gradient(80% 45% at 100% 42%, var(--blob2), transparent),
+  radial-gradient(85% 45% at 10% 100%, var(--blob3), transparent), var(--bg); }
+h1 { font-size:28px; letter-spacing:-.02em; margin:0 6px 14px; }
 button,input,select { font:inherit; color:inherit; }
-button { min-height:48px; border:0; border-radius:12px; padding:0 16px; background:var(--soft); }
-button.main { background:var(--accent); color:var(--on-accent); font-weight:600; }
-button:disabled { opacity:.45; }
+/* Only the few floating panels blur what is behind them; the long list does not. */
+.glass { background:var(--glass); border:1px solid var(--edge); border-radius:26px;
+  -webkit-backdrop-filter:blur(22px) saturate(1.8); backdrop-filter:blur(22px) saturate(1.8);
+  box-shadow:inset 0 1px 1px var(--rim), inset 0 -1px 1px var(--edge), 0 10px 30px var(--shadow); }
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) { .glass { background:var(--solid); } }
+@media (prefers-reduced-transparency: reduce) {
+  .glass { background:var(--solid); -webkit-backdrop-filter:none; backdrop-filter:none; } }
+button { min-height:48px; border:1px solid var(--edge); border-radius:24px; padding:0 16px; background:var(--field);
+  box-shadow:inset 0 1px 1px var(--rim); transition:transform .15s; }
+button:active:not(:disabled) { transform:scale(.97); }
+@media (prefers-reduced-motion: reduce) { button { transition:none; } }
+button.main { background:var(--go); color:var(--on-go); font-weight:650; }
+button:disabled { opacity:.5; }
 :focus-visible { outline:3px solid var(--accent); outline-offset:2px; }
-input[type=search],select { width:100%; min-height:48px; border:1px solid var(--line);
-  border-radius:12px; background:var(--card); padding:0 12px; }
-.tools { display:grid; gap:8px; margin-bottom:12px; }
-.row { display:flex; gap:8px; } .row > * { flex:1; min-width:0; }
-.tools label { font-size:14px; color:var(--dim); display:grid; gap:4px; }
+select { width:100%; min-height:48px; border:1px solid var(--edge); border-radius:18px; background:var(--field); padding:0 10px; }
+option { background:var(--solid); color:var(--text); }
+#search { position:sticky; top:calc(var(--top) + 8px); z-index:2; width:100%; min-height:52px; padding:0 18px; margin-bottom:12px; }
+#search::placeholder { color:var(--dim); opacity:1; }
+.tools { display:grid; gap:10px; padding:14px; margin-bottom:12px; }
+.row { display:flex; gap:10px; } .row > * { flex:1; min-width:0; }
+.tools label { font-size:14px; color:var(--dim); display:grid; gap:4px; } .tools select { font-size:16px; color:var(--text); }
 #hint { font-size:14px; color:var(--dim); margin:0; }
-#progress { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; margin-bottom:12px; }
-#progress p { margin:0; overflow-wrap:anywhere; }
-progress { width:100%; height:8px; accent-color:var(--accent); margin:10px 0; display:block; }
+#progress { padding:16px; margin-bottom:12px; }
+#progress p { margin:0; overflow-wrap:anywhere; } #headline { font-weight:600; }
+progress { -webkit-appearance:none; appearance:none; width:100%; height:8px; margin:10px 0; display:block; }
+progress::-webkit-progress-bar { background:var(--line); border-radius:4px; }
+progress::-webkit-progress-value { background:var(--accent); border-radius:4px; }
 #detail { font-size:14px; color:var(--dim); }
 #fails { margin:8px 0 0; padding-left:18px; font-size:14px; color:var(--bad); overflow-wrap:anywhere; }
-#apps { list-style:none; margin:0; padding:0 0 calc(var(--window-inset-bottom,env(safe-area-inset-bottom,0px)) + 96px); }
-#apps li { border-bottom:1px solid var(--line); }
-#apps label { display:flex; align-items:center; gap:12px; min-height:60px; padding:8px 0; }
+#apps { list-style:none; margin:0 0 calc(var(--bottom) + 104px); padding:0 14px; background:var(--glass);
+  border:1px solid var(--edge); border-radius:26px; box-shadow:inset 0 1px 1px var(--rim); }
+#apps:empty { display:none; }
+#apps li + li { border-top:1px solid var(--line); }
+#apps label { display:flex; align-items:center; gap:12px; min-height:64px; padding:10px 0; }
 #apps input { width:22px; height:22px; flex:none; accent-color:var(--accent); }
-.icon { width:40px; height:40px; flex:none; border-radius:10px; overflow:hidden; background:var(--soft);
+.icon { width:42px; height:42px; flex:none; border-radius:12px; overflow:hidden; background:var(--field);
   display:grid; place-items:center; font-weight:600; } .icon img { width:100%; height:100%; display:block; }
-.name { flex:1; min-width:0; } .name b { font-weight:500; display:block; overflow-wrap:anywhere; }
+.name { flex:1; min-width:0; } .name b { font-weight:550; display:block; overflow-wrap:anywhere; }
 .name small { color:var(--dim); overflow-wrap:anywhere; }
 .name .live { display:block; color:var(--accent); }
 .tag { font-size:13px; color:var(--dim); flex:none; } .tag.on { color:var(--accent); font-weight:600; }
-#empty { color:var(--dim); padding:24px 0; }
-footer { position:fixed; left:0; right:0; bottom:0; background:var(--card); border-top:1px solid var(--line);
-  padding:12px 16px calc(var(--window-inset-bottom,env(safe-area-inset-bottom,0px)) + 12px); }
-footer button { width:100%; }
-[hidden] { display:none !important; }
+#empty { color:var(--dim); padding:20px 6px; margin:0; }
+footer { position:fixed; left:14px; right:14px; bottom:calc(var(--bottom) + 14px); z-index:2; padding:9px; }
+footer.glass { border-radius:34px; } footer button { width:100%; }
+#detail:empty, #fails:empty, [hidden] { display:none !important; }
 </style>
 </head>
 <body>
 <h1>App Optimiser</h1>
-<section id="progress" hidden>
+<section id="progress" class="glass" hidden>
   <p id="headline" role="status"></p>
   <progress id="bar" max="1" value="0"></progress>
   <p id="detail"></p>
   <ul id="fails"></ul>
 </section>
-<section class="tools">
-  <input id="search" type="search" placeholder="Search apps" aria-label="Search apps">
+<input id="search" class="glass" type="search" placeholder="Search apps" aria-label="Search apps">
+<section class="tools glass">
   <div class="row">
     <label>Show
-      <select id="type"><option value="u">My apps</option><option value="r">Running apps</option><option value="s">System apps</option></select>
+      <select id="type"><option value="u">My apps</option><option value="n">Not optimised</option><option value="r">Running apps</option><option value="s">System apps</option></select>
     </label>
     <label>Action
       <select id="mode">
@@ -79,7 +107,7 @@ footer button { width:100%; }
 </section>
 <p id="empty">Loading apps…</p>
 <ul id="apps"></ul>
-<footer><button id="go" class="main" type="button" disabled>Select apps</button></footer>
+<footer class="glass"><button id="go" class="main" type="button" disabled>Select apps</button></footer>
 
 <script>
 const $ = id => document.getElementById(id);
@@ -136,10 +164,14 @@ async function refresh() {
 const killing = () => $('mode').value === 'kill';
 const allowed = a => !killing() || (a.type === 'u' && live.has(a.pkg) && !kept.has(a.pkg));
 
+// Android reports a state for the app, and it is not one of the optimised ones.
+const plain = a => a.filter !== 'unknown' && !TAGS[a.filter];
+
 function shown() {
   const q = $('search').value.trim().toLowerCase();
   const type = $('type').value;
-  return apps.filter(a => allowed(a) && (type === 'r' ? a.type === 'u' && live.has(a.pkg) : a.type === type) &&
+  const match = { r: a => a.type === 'u' && live.has(a.pkg), n: a => a.type === 'u' && plain(a) }[type] || (a => a.type === type);
+  return apps.filter(a => allowed(a) && match(a) &&
     (!q || a.label.toLowerCase().includes(q) || a.pkg.toLowerCase().includes(q)));
 }
 
@@ -171,11 +203,12 @@ function draw() {
     box.checked = selected.has(a.pkg); box.disabled = running;
     on.hidden = !live.has(a.pkg);
     tag.className = 'tag' + (TAGS[a.filter] ? ' on' : '');
-    tag.textContent = TAGS[a.filter] || (a.filter === 'unknown' ? '' : 'Not optimised');
+    tag.textContent = TAGS[a.filter] || (plain(a) ? 'Not optimised' : '');
     return li;
   }));
   $('empty').hidden = list.length > 0;
-  $('empty').textContent = apps.length ? (killing() ? 'No running apps to stop.' : 'No apps match.') : 'No apps found.';
+  $('empty').textContent = apps.length ? (killing() ? 'No running apps to stop.'
+    : $('type').value === 'n' && !$('search').value.trim() ? 'All your apps are optimised.' : 'No apps match.') : 'No apps found.';
   buttons();
 }
 
